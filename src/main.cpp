@@ -617,7 +617,9 @@ static void drawCrashCard(TFT_eSPI& t) {
 #define BL_PIN_ORIG 21
 #define BL_PIN_CAP  27
 #define BL_PIN_AWOK 32
-#if defined(SQW_SMALL)
+#if defined(TENSTAR_S3)
+#define BL_PIN_S3 45
+#elif defined(SQW_SMALL)
 #define BL_PIN_S3   38   // the StickS3's and the Cardputer ADV's
 #elif defined(FREENOVE_S3_35)
 #define BL_PIN_S3   41   // the Freenove 3.5"'s, through a BSS138 (HIGH is on)
@@ -1311,7 +1313,11 @@ struct StickPt { int16_t x, y; uint8_t kind; };
 static uint32_t      s_stickHoldUntil = 0;   // a kind-3 press, held for the screen
 static StickPt       s_stickHoldPt;
 
+#if defined(TENSTAR_S3)
+static const int STICK_KEY1 = 0, STICK_KEY2 = -1;
+#else
 static const int      STICK_KEY1 = 11, STICK_KEY2 = 12;
+#endif
 // What a board's keys ask of the cursor this frame. `press` is a level --
 // held is held -- and the rest happen once.
 // `select` and `back` are one-shot: each becomes a scripted tap (see
@@ -1821,10 +1827,21 @@ static SmallKeys smallKeysRead() {
     const uint32_t now = millis();
     const bool k1 = digitalRead(STICK_KEY1) == LOW;
     if (k1 && !s_stickFrontWas) { s_stickFrontAt = now; s_stickFrontLong = false; }
+    #if defined(TENSTAR_S3)
+    if (!k1 && s_stickFrontWas) {
+        const uint32_t held = now - s_stickFrontAt;
+        if (held >= 3000) k.home = true;
+        else if (held >= 1500) k.back = true;
+        else if (held >= STICK_SELECT_MS) k.select = true;
+        else if (held > 25) k.next = true;
+    }
+    s_stickFrontWas = k1;
+    return k;
+#endif
     if (k1 && !s_stickFrontLong && now - s_stickFrontAt >= STICK_SELECT_MS) { s_stickFrontLong = true; k.select = true; }
     if (!k1 && s_stickFrontWas && !s_stickFrontLong && now - s_stickFrontAt > 25) k.next = true;
     s_stickFrontWas = k1;
-    const bool k2 = digitalRead(STICK_KEY2) == LOW;
+    const bool k2 = (STICK_KEY2 >= 0 && digitalRead(STICK_KEY2) == LOW);
     if (k2 && !s_stickKey2Was) { s_stickKey2At = now; s_stickKey2Long = false; }
     if (k2 && !s_stickKey2Long && now - s_stickKey2At >= STICK_HOLD_MS) { s_stickKey2Long = true; k.home = true; }
     if (!k2 && s_stickKey2Was && !s_stickKey2Long && now - s_stickKey2At > 25) k.back = true;
@@ -7098,7 +7115,9 @@ void setup() {
     uiClearSetBatterySource(e32r28tBattery);
 #endif
 #if defined(STICKS3)
+#if !defined(TENSTAR_S3)
     sticksPowerUp();
+#endif
 #endif
 #if defined(TDECK_PLUS)
     tdeckPowerUp();
@@ -7293,7 +7312,7 @@ void setup() {
     Theme::setCompact(true);
 #if defined(STICKS3)
     pinMode(STICK_KEY1, INPUT_PULLUP);
-    pinMode(STICK_KEY2, INPUT_PULLUP);
+    if (STICK_KEY2 >= 0) pinMode(STICK_KEY2, INPUT_PULLUP);
 #endif
     // Its colours were looked at on the bench, and the check's own buttons
     // sit below the bottom of a 135-row screen.
@@ -7660,7 +7679,9 @@ void setup() {
 #else
     Serial.println("StickS3 -- no touch panel; buttons on GPIO11 and GPIO12.");
 #endif
+#if !defined(TENSTAR_S3)
     Shake::begin();   // the BMI270 shares the bus the board just brought up
+#endif
 #if defined(STICKS3)
     Sound::begin();   // the ES8311 is on that bus too; the amp is the M5PM1's GPIO3
 #endif
@@ -9604,7 +9625,7 @@ static void terminalRestWait(uint32_t ms) {
         if (tdeckBallPending()) input = true;
 #endif
 #if defined(STICKS3)
-        if (digitalRead(STICK_KEY1) == LOW || digitalRead(STICK_KEY2) == LOW) input = true;
+        if (digitalRead(STICK_KEY1) == LOW || (STICK_KEY2 >= 0 && digitalRead(STICK_KEY2) == LOW)) input = true;
 #endif
 #if defined(CARDPUTER_ADV)
         if (s_cardKeysOk) { const int cnt = cardRead(0x03); if (cnt > 0 && (cnt & 0x0F)) input = true; }
