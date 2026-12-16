@@ -1,10 +1,12 @@
-name: TENSTAR S3 experimental build
+name: TENSTAR S3 V6 full firmware
 on:
   workflow_dispatch:
   push:
     branches: [tenstar-s3]
     paths:
       - '.github/workflows/tenstar-s3.yml'
+      - 'include/tenstar_s3_user_setup.h'
+      - 'platformio.ini'
 permissions:
   contents: read
 jobs:
@@ -20,9 +22,9 @@ jobs:
       - name: Merge firmware
         run: |
           mkdir -p output
-          python -m esptool --chip esp32s3 merge_bin -o output/SquachWatch-TENSTAR-S3-DIO.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 .pio/build/tenstar-s3/bootloader.bin 0x8000 .pio/build/tenstar-s3/partitions.bin 0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 .pio/build/tenstar-s3/firmware.bin
+          python -m esptool --chip esp32s3 merge_bin -o output/SquachWatch-TENSTAR-S3-V6.bin --flash_mode dio --flash_freq 80m --flash_size 4MB 0x0 .pio/build/tenstar-s3/bootloader.bin 0x8000 .pio/build/tenstar-s3/partitions.bin 0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 .pio/build/tenstar-s3/firmware.bin
           sha256sum output/*.bin > output/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: TENSTAR-S3-DIO
+          name: TENSTAR-S3-V6
           path: output/
