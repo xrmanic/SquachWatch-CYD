@@ -1,0 +1,72 @@
+name: TENSTAR S3 V3 boot diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [tenstar-s3]
+    paths:
+      - '.github/workflows/tenstar-boot-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio esptool==4.8.1
+      - name: Create isolated diagnostic project
+        run: |
+          mkdir -p boot-test/src
+          cat > boot-test/platformio.ini <<'EOF'
+          [env:tenstar-boot]
+          platform = espressif32@6.5.0
+          framework = arduino
+          board = esp32-s3-devkitc-1
+          board_build.arduino.memory_type = dio_qspi
+          board_build.flash_mode = dio
+          board_build.f_flash = 40000000L
+          board_upload.flash_size = 4MB
+          board_upload.maximum_size = 4194304
+          board_build.partitions = default.csv
+          monitor_speed = 115200
+          build_unflags = -DBOARD_HAS_PSRAM
+          build_flags =
+              -DARDUINO_USB_MODE=1
+              -DARDUINO_USB_CDC_ON_BOOT=1
+              -DCORE_DEBUG_LEVEL=3
+          EOF
+          cat > boot-test/src/main.cpp <<'EOF'
+          #include <Arduino.h>
+          #include <esp_system.h>
+          
+          static void report(Print &out) {
+              out.printf("TENSTAR V3 BOOT OK | uptime=%lu ms | reset=%d | flash=%lu | heap=%lu | PSRAM=%lu (disabled)\n",
+                  (unsigned long)millis(), (int)esp_reset_reason(),
+                  (unsigned long)ESP.getFlashChipSize(),
+                  (unsigned long)ESP.getFreeHeap(),
+                  (unsigned long)ESP.getPsramSize());
+          }
+          void setup() {
+              Serial0.begin(115200);
+              Serial.begin(115200);
+          }
+          void loop() {
+              report(Serial0);
+              if (Serial) report(Serial);
+              delay(1000);
+          }
+          EOF
+      - run: pio run -d boot-test -e tenstar-boot
+      - name: Merge diagnostic
+        run: |
+          mkdir -p output
+          B=boot-test/.pio/build/tenstar-boot
+          python -m esptool --chip esp32s3 image_info "$B/bootloader.bin"
+          python -m esptool --chip esp32s3 merge_bin -o output/TENSTAR-S3-V3-BOOT-TEST.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 "$B/firmware.bin"
+          sha256sum output/*.bin > output/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TENSTAR-S3-V3-BOOT-TEST
+          path: output/
