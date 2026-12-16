@@ -1,0 +1,113 @@
+name: TENSTAR S3 V5 LCD diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [tenstar-s3]
+    paths:
+      - '.github/workflows/tenstar-lcd-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio esptool==4.8.1
+      - name: Create isolated diagnostic project
+        run: |
+          mkdir -p boot-test/src
+          cat > boot-test/platformio.ini <<'EOF'
+          [env:tenstar-boot]
+          platform = espressif32@6.5.0
+          framework = arduino
+          board = esp32-s3-devkitc-1
+          board_build.arduino.memory_type = dio_qspi
+          board_build.flash_mode = dio
+          board_build.f_flash = 80000000L
+          board_upload.flash_size = 4MB
+          board_upload.maximum_size = 4194304
+          board_build.partitions = default.csv
+          monitor_speed = 115200
+          lib_deps = bodmer/TFT_eSPI@2.5.43
+          build_flags =
+              -DARDUINO_USB_MODE=1
+              -DARDUINO_USB_CDC_ON_BOOT=1
+              -DCORE_DEBUG_LEVEL=3
+              -DBOARD_HAS_PSRAM
+              -DUSER_SETUP_LOADED=1
+              -DST7789_DRIVER
+              -DTFT_WIDTH=135
+              -DTFT_HEIGHT=240
+              -DCGRAM_OFFSET
+              -DTFT_MISO=-1
+              -DTFT_MOSI=35
+              -DTFT_SCLK=36
+              -DTFT_CS=7
+              -DTFT_DC=39
+              -DTFT_RST=40
+              -DTFT_INVERSION_ON
+              -DSPI_FREQUENCY=20000000
+              -DLOAD_GLCD
+              -DLOAD_FONT2
+          EOF
+          cat > boot-test/src/main.cpp <<'EOF'
+          #include <Arduino.h>
+          #include <TFT_eSPI.h>
+          #include <esp_system.h>
+          static TFT_eSPI *lcd = nullptr;
+          static void logLine(const char *s) {
+              Serial0.println(s);
+              if (Serial) Serial.println(s);
+          }
+          void setup() {
+              Serial0.begin(115200);
+              Serial.begin(115200);
+              delay(2000);
+              logLine("V5: before backlight GPIO45");
+              pinMode(45, OUTPUT);
+              digitalWrite(45, HIGH);
+              logLine("V5: before LCD constructor");
+              static TFT_eSPI display;
+              lcd = &display;
+              logLine("V5: before LCD init");
+              lcd->init();
+              lcd->setRotation(1);
+              logLine("V5: LCD init returned");
+          }
+          void loop() {
+              static unsigned frame = 0;
+              const uint16_t colours[] = {TFT_RED, TFT_GREEN, TFT_BLUE, TFT_BLACK, TFT_WHITE};
+              const char *names[] = {"RED", "GREEN", "BLUE", "BLACK", "WHITE"};
+              unsigned i = frame++ % 5;
+              lcd->fillScreen(colours[i]);
+              lcd->setTextColor(i == 4 ? TFT_BLACK : TFT_WHITE, colours[i]);
+              lcd->setTextSize(2);
+              lcd->setCursor(10, 15);
+              lcd->println("TENSTAR V5");
+              lcd->setCursor(10, 48);
+              lcd->println(names[i]);
+              lcd->setTextSize(1);
+              lcd->setCursor(10, 96);
+              lcd->printf("Uptime: %lu s", (unsigned long)millis()/1000);
+              char line[160];
+              snprintf(line, sizeof(line), "TENSTAR V5 | %s | uptime=%lu ms | PSRAM=%lu | reset=%d",
+                  names[i], (unsigned long)millis(), (unsigned long)ESP.getPsramSize(), (int)esp_reset_reason());
+              logLine(line);
+              delay(2000);
+          }
+          EOF
+      - run: pio run -d boot-test -e tenstar-boot
+      - name: Merge diagnostic
+        run: |
+          mkdir -p output
+          B=boot-test/.pio/build/tenstar-boot
+          python -m esptool --chip esp32s3 image_info "$B/bootloader.bin"
+          python -m esptool --chip esp32s3 merge_bin -o output/TENSTAR-S3-V5-LCD-TEST.bin --flash_mode dio --flash_freq 80m --flash_size 4MB 0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 "$B/firmware.bin"
+          sha256sum output/*.bin > output/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TENSTAR-S3-V5-LCD-TEST
+          path: output/
