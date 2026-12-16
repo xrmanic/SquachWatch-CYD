@@ -1,13 +1,8 @@
-// SquachWatch-CYD -- TFT_eSPI user setup for the M5Stack StickS3.
-//
-// ESP32-S3-PICO-1-N8R8 (8 MB flash, 8 MB OPI PSRAM), a 1.14" 135x240
-// ST7789P3 on its own SPI, no touch at all, two buttons (GPIO11, GPIO12), and
-// an M5PM1 power chip on I2C (SDA 47, SCL 48, 0x6E) that has to switch the
-// panel's rail on before it answers -- see sticksPowerUp() in main.cpp. Pins
-// from M5Stack's StickS3 page and M5GFX's autodetect for the board.
+// SquachWatch-CYD -- TENSTAR TS-ESP32-S3, 135x240 ST7789.
+// 4MB flash, 2MB quad PSRAM; display and backlight confirmed on hardware by V5.
 #pragma once
 
-#define USER_SETUP_INFO "TENSTAR S3 experimental"
+#define USER_SETUP_INFO "TENSTAR S3 ST7789"
 #define ST7789_DRIVER
 #define TFT_WIDTH   135
 #define TFT_HEIGHT  240
@@ -21,13 +16,12 @@
 #define TFT_CS 7
 #define TFT_DC 39
 #define TFT_RST 40
-// GPIO38 is the backlight. TFT_eSPI is not given it: main.cpp runs the
-// LEDC dimmer on it the way it does on every other board.
+// GPIO45 is the backlight. main.cpp controls it with LEDC.
 
 #define TFT_INVERSION_ON     // M5GFX sets invert for this panel
 
 #ifndef SPI_FREQUENCY
-#define SPI_FREQUENCY         40000000
+#define SPI_FREQUENCY         20000000
 #endif
 #define SPI_READ_FREQUENCY    16000000
 
