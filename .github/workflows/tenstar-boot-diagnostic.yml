@@ -26,7 +26,7 @@ jobs:
           board = esp32-s3-devkitc-1
           board_build.arduino.memory_type = dio_qspi
           board_build.flash_mode = dio
-          board_build.f_flash = 40000000L
+          board_build.f_flash = 80000000L
           board_upload.flash_size = 4MB
           board_upload.maximum_size = 4194304
           board_build.partitions = default.csv
@@ -64,7 +64,7 @@ jobs:
           mkdir -p output
           B=boot-test/.pio/build/tenstar-boot
           python -m esptool --chip esp32s3 image_info "$B/bootloader.bin"
-          python -m esptool --chip esp32s3 merge_bin -o output/TENSTAR-S3-V3-BOOT-TEST.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 "$B/firmware.bin"
+          python -m esptool --chip esp32s3 merge_bin -o output/TENSTAR-S3-V3-BOOT-TEST.bin --flash_mode dio --flash_freq 80m --flash_size 4MB 0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 "$B/firmware.bin"
           sha256sum output/*.bin > output/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
