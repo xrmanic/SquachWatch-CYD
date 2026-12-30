@@ -28,6 +28,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include "tenstar_ota_https.h"
 #include <Preferences.h>
 #include "panel_colors.h"
 #include <TFT_eSPI.h>
@@ -37,7 +38,11 @@
 #include "updater_screen.h"
 
 #ifndef OTA_WIFI_BASE
+#if defined(TENSTAR_S3)
+#define OTA_WIFI_BASE TENSTAR_OTA_BASE
+#else
 #define OTA_WIFI_BASE "http://squachwatch.com/"
+#endif
 #endif
 #ifndef SERIAL_BAUD
 #define SERIAL_BAUD 115200
@@ -104,7 +109,7 @@ void noBar() { if (!s_fancy) tft.fillRect(0, barY(), W, BAR_H + 16, BG); }
 // ---- talking to squachwatch.com ---------------------------------------------
 //
 // A trimmed copy of the GET in ota_wifi.cpp: one request on a bare
-// WiFiClient, plain HTTP (the image is signed, so the channel need not be),
+// OtaTransportClient, plain HTTP (the image is signed, so the channel need not be),
 // the site's fixed GitHub Pages addresses when the name lookup fails, and a
 // redirect back to the site followed once. The firmware's version keeps the
 // fuller reporting; this only needs to know whether a file came.
@@ -117,7 +122,8 @@ char     s_prefix[48] = "/";
 
 void parseBase() {
     const char* b = OTA_WIFI_BASE;
-    if (strncmp(b, "http://", 7) == 0) b += 7;
+    if (strncmp(b, "https://", 8) == 0) { b += 8; s_port = 443; }
+    else if (strncmp(b, "http://", 7) == 0) b += 7;
     const char* slash = strchr(b, '/');
     const char* end   = slash ? slash : b + strlen(b);
     const char* colon = (const char*)memchr(b, ':', (size_t)(end - b));
@@ -129,7 +135,10 @@ void parseBase() {
     if (slash) snprintf(s_prefix, sizeof s_prefix, "%s", slash);
 }
 
-bool connectSite(WiFiClient& c) {
+bool connectSite(OtaTransportClient& c) {
+#if defined(TENSTAR_S3)
+    return TenstarOtaHttps::connect(c, s_host, s_port, 12000);
+#else
     IPAddress ip;
     if (ip.fromString(s_host) || WiFi.hostByName(s_host, ip)) {
         if (c.connect(ip, s_port, 8000)) return true;
@@ -138,9 +147,10 @@ bool connectSite(WiFiClient& c) {
     for (const auto& a : PAGES_IP)
         if (c.connect(IPAddress(a[0], a[1], a[2], a[3]), s_port, 4000)) return true;
     return false;
+#endif
 }
 
-bool readLine(WiFiClient& c, char* out, size_t cap, uint32_t timeoutMs) {
+bool readLine(OtaTransportClient& c, char* out, size_t cap, uint32_t timeoutMs) {
     size_t n = 0;
     uint32_t t0 = millis();
     for (;;) {
@@ -166,7 +176,7 @@ bool readLine(WiFiClient& c, char* out, size_t cap, uint32_t timeoutMs) {
 }
 
 // The body's length on success, the body waiting in `c`; -1 on anything else.
-int32_t get(WiFiClient& c, const char* file) {
+int32_t get(OtaTransportClient& c, const char* file) {
     char path[96];
     snprintf(path, sizeof path, "%s%s", s_prefix, file);
     for (int hop = 0; hop < 2; hop++) {
@@ -183,17 +193,23 @@ int32_t get(WiFiClient& c, const char* file) {
         }
         int32_t len = -1;
         bool html = false;
+        bool chunked = false;
         char loc[96] = "";
         while (readLine(c, line, sizeof line, 15000) && line[0]) {
             if (strncasecmp(line, "Content-Length:", 15) == 0)    len  = atol(line + 15);
             else if (strncasecmp(line, "Content-Type:", 13) == 0) html = strstr(line + 13, "html") != nullptr;
+            else if (strncasecmp(line, "Transfer-Encoding:", 18) == 0) chunked = strstr(line + 18, "chunked") != nullptr;
             else if (strncasecmp(line, "Location:", 9) == 0) {
                 const char* v = line + 9;
                 while (*v == ' ') v++;
                 snprintf(loc, sizeof loc, "%s", v);
             }
         }
-        if (code == 200 && !html && len > 0) return len;
+        if (code == 200 && !html && !chunked && len > 0) return len;
+#if defined(TENSTAR_S3)
+        // No redirect from the fixed release endpoint is accepted.
+        if (code >= 300 && code < 400) return -1;
+#endif
         if (code >= 300 && code < 400 && loc[0]) {
             const char* p = loc;
             if (strncasecmp(p, "http://", 7) == 0) { p = strchr(p + 7, '/'); if (!p) p = "/"; }
@@ -258,7 +274,7 @@ Fail attempt(const Req& r, bool& wrote) {
     UpdScreen::set(Moment::DOWN);
     headline("DOWNLOADING", CYAN);
     detail(r.to[0] ? r.to : "the latest version");
-    WiFiClient c;
+    OtaTransportClient c;
     char file[48];
 
     snprintf(file, sizeof file, "%s-firmware.sig", SQW_ENV);

@@ -6,6 +6,12 @@ on:
       - 'platformio.ini'
       - 'tools/tenstar_ota_preflight.py'
       - 'tools/test_tenstar_ota_preflight.py'
+      - 'tools/tenstar_release_pack.py'
+      - 'tools/test_tenstar_release_pack.py'
+      - 'include/tenstar_ota_https.h'
+      - 'src/ota_wifi.cpp'
+      - 'src/updater_main.cpp'
+      - 'src/ota_core.cpp'
       - '.github/workflows/tenstar-ota-preflight.yml'
   workflow_dispatch:
 permissions:
@@ -20,7 +26,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install platformio esptool==4.8.1
-      - run: python -m unittest discover -s tools -p test_tenstar_ota_preflight.py
+      - run: python -m unittest discover -s tools -p 'test_tenstar*.py'
       - name: Build application (preflight only)
         run: pio run -e tenstar-s3
       - name: Build recovery updater (preflight only)
