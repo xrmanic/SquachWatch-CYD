@@ -1,0 +1,36 @@
+name: TENSTAR V8 OTA layout preflight
+on:
+  push:
+    branches: [tenstar-s3-ota-v8]
+    paths:
+      - 'platformio.ini'
+      - 'tools/tenstar_ota_preflight.py'
+      - 'tools/test_tenstar_ota_preflight.py'
+      - '.github/workflows/tenstar-ota-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  size-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio esptool==4.8.1
+      - run: python -m unittest discover -s tools -p test_tenstar_ota_preflight.py
+      - name: Build application (preflight only)
+        run: pio run -e tenstar-s3
+      - name: Build recovery updater (preflight only)
+        env:
+          SQW_UPDATER: '1'
+          PLATFORMIO_BUILD_DIR: .pio/updater
+        run: pio run -e tenstar-s3
+      - name: Validate ESP32-S3 images and layout
+        run: |
+          python tools/tenstar_ota_preflight.py .pio/build/tenstar-s3/partitions.bin .pio/updater/tenstar-s3/partitions.bin .pio/build/tenstar-s3/firmware.bin .pio/updater/tenstar-s3/firmware.bin
+          python -m esptool --chip esp32s3 image_info .pio/build/tenstar-s3/firmware.bin
+          python -m esptool --chip esp32s3 image_info .pio/updater/tenstar-s3/firmware.bin
+      - run: echo "Preflight only. No flashable release is published."
