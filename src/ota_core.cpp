@@ -55,6 +55,10 @@ uint8_t                s_sigLen     = 0;
 // arrives. It sits inside what the signature covers, so it cannot be
 // rewritten by whoever is serving the file.
 const char SQW_IMAGE_VERSION[] = "SQWVER:" FIRMWARE_VERSION ";";
+#if defined(TENSTAR_S3) && !defined(SQW_UPDATER)
+// Distinguish the application image from other boards and the recovery updater.
+const char SQW_IMAGE_BOARD[] = "SQWBOARD:" SQW_ENV ";";
+#endif
 // The letters only. The colon is matched separately, so this literal -- which
 // is in the image too, right next to the marker -- is not itself a marker.
 // It used to be "SQWVER:", and the linker put it BEFORE the real marker: the
@@ -286,6 +290,9 @@ void boot() {
     // linker is entitled to drop, and the whole point is that it ships
     // inside the signed image.
     Serial.printf("[ota] %s\n", SQW_IMAGE_VERSION);
+#if defined(TENSTAR_S3) && !defined(SQW_UPDATER)
+    Serial.printf("[ota] %s\n", SQW_IMAGE_BOARD);
+#endif
     const esp_partition_t* run = esp_ota_get_running_partition();
     if (!run) return;
 
